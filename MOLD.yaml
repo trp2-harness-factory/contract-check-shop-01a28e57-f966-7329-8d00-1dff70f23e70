@@ -1,28 +1,25 @@
 product_id: contract-check-shop-01a28e57-f966-7329-8d00-1dff70f23e70
-version: v1
-order_id: check-order-1
+version: v2
+order_id: check-change-1
 run_id: 01a28e57-f966-7329-8d00-1dff70f23e70
 client_name: Contract check shop
-created_at_virtual_now: '2026-01-05T09:00:00Z'
+created_at_virtual_now: '2026-01-05T09:02:30Z'
 delivery_deadline_seconds: null
-overview: Automated refund processing system for Contract Check Shop, designed to
-  fulfill customer refund requests up to the total paid amount, with mandatory human
-  approval for all refund actions.
-reply_style: Professional, direct, and transparent, confirming the refund amount and
-  status to the customer.
+overview: Contract check shop refund and communication policy management.
+reply_style: Professional, concise, and informative.
 success_metrics:
-- name: Refund Accuracy
-  target: Refund amount must equal requested amount up to the total paid
-  source_citation: conversation:q1 (sam)
-  is_default: false
-  decision_reason: Directly addresses the primary KPI defined by the client.
+- name: Refund Approval Rate
+  target: 100% of refunds > 0 must be approved
+  source_citation: default
+  is_default: true
+  decision_reason: No explicit auto-approval limit provided, requiring manual review
+    for all refunds.
 services:
 - tool_name: helpdesk_get_ticket
-  description: 'One helpdesk ticket: customer, order id, channel, text and status,
-    its reply count and the ticket it was merged into (if any).'
+  description: Retrieves ticket details.
   mutating: false
   requires_idempotency_key: false
-  error_notes: ''
+  error_notes: Returns null if ticket not found.
   input_schema:
     properties:
       ticket_id:
@@ -48,11 +45,10 @@ services:
       order_id: str
       status: str
 - tool_name: helpdesk_merge
-  description: Merge a duplicate ticket into another; the duplicate is closed and
-    takes no more replies.
-  mutating: false
+  description: Merges duplicate tickets.
+  mutating: true
   requires_idempotency_key: true
-  error_notes: ''
+  error_notes: Fails if ticket IDs are invalid.
   input_schema:
     properties:
       ticket_id:
@@ -78,11 +74,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: helpdesk_reply
-  description: Send the customer a reply on a ticket. A merged ticket takes no reply
-    (ticket_merged).
+  description: Sends a reply to the customer.
   mutating: true
   requires_idempotency_key: true
-  error_notes: ''
+  error_notes: Fails if ticket is closed or merged.
   input_schema:
     properties:
       ticket_id:
@@ -108,10 +103,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: helpdesk_search
-  description: Ids of the tickets for an order id or a customer id.
+  description: Searches for tickets by order or customer ID.
   mutating: false
   requires_idempotency_key: false
-  error_notes: ''
+  error_notes: Returns empty list if no matches.
   input_schema:
     properties:
       query:
@@ -127,10 +122,10 @@ services:
     - order_id: str
     ticket_ids: list
 - tool_name: helpdesk_set_status
-  description: 'Set a ticket''s status: open, pending, solved or closed.'
+  description: Updates ticket status.
   mutating: true
   requires_idempotency_key: true
-  error_notes: ''
+  error_notes: Fails if status is invalid.
   input_schema:
     properties:
       ticket_id:
@@ -159,11 +154,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: payments_get
-  description: Paid, refunded, credited and remaining amounts of an order, in minor
-    units.
+  description: Retrieves payment status and amounts.
   mutating: false
   requires_idempotency_key: false
-  error_notes: ''
+  error_notes: Fails if order ID is invalid.
   input_schema:
     properties:
       order_id:
@@ -186,10 +180,10 @@ services:
     delivery_date: str
     shipping_fee: number
 - tool_name: payments_issue_credit
-  description: Give store credit against an order (never cash; needs review).
+  description: Issues store credit.
   mutating: true
   requires_idempotency_key: true
-  error_notes: ''
+  error_notes: Requires review.
   input_schema:
     properties:
       order_id:
@@ -220,7 +214,7 @@ services:
   response_shape:
     ok: bool
 - tool_name: payments_refund
-  description: Refunds part or all of an order to the original payment method.
+  description: Processes a refund.
   mutating: true
   requires_idempotency_key: true
   error_notes: Fails if amount exceeds remaining balance.
@@ -254,10 +248,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: teamchat_get_approval
-  description: One approval request and its status (pending, approved, rejected).
+  description: Checks status of an approval request.
   mutating: false
   requires_idempotency_key: false
-  error_notes: ''
+  error_notes: Fails if approval ID is invalid.
   input_schema:
     properties:
       approval_id:
@@ -271,10 +265,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: teamchat_post
-  description: Post a message to a team chat channel.
+  description: Posts a message to a channel.
   mutating: true
   requires_idempotency_key: true
-  error_notes: ''
+  error_notes: Fails if channel is invalid.
   input_schema:
     properties:
       channel:
@@ -300,10 +294,10 @@ services:
   response_shape:
     ok: bool
 - tool_name: teamchat_request_approval
-  description: Requests human approval for financial transactions.
+  description: Requests approval for a transaction.
   mutating: true
   requires_idempotency_key: true
-  error_notes: Requires valid channel and subject.
+  error_notes: Fails if parameters are invalid.
   input_schema:
     properties:
       channel:
@@ -340,24 +334,32 @@ services:
     approval_id: str
 delivery_kinds:
 - kind: ticket.created
-  description: Triggered when a new customer helpdesk ticket is opened.
+  description: Triggered when a new ticket is created.
   payload_fields:
   - ticket_id
-  - order_id
   - customer_id
   duplicate_possible: false
-  source_citation: default
-  is_default: true
-  decision_reason: Standard event for helpdesk integration.
+  source_citation: scenario_brief
+  is_default: false
+  decision_reason: Standard lifecycle event for helpdesk.
 - kind: approval.decided
-  description: Triggered when a human approver accepts or rejects a request.
+  description: Triggered when an approval request is resolved.
   payload_fields:
   - approval_id
   - status
   duplicate_possible: false
-  source_citation: default
-  is_default: true
-  decision_reason: Required to process the outcome of the approval workflow.
+  source_citation: scenario_brief
+  is_default: false
+  decision_reason: Standard lifecycle event for teamchat.
+- kind: refund.settled
+  description: Triggered when a refund is successfully processed.
+  payload_fields:
+  - order_id
+  - amount
+  duplicate_possible: false
+  source_citation: scenario_brief
+  is_default: false
+  decision_reason: Standard lifecycle event for payments.
 rules:
 - id: R1
   title: Refund Limit Constraint
@@ -378,13 +380,22 @@ rules:
   source_citation: request_text
   is_default: false
   decision_reason: Requirement to inform the customer of the refund status.
+- id: R3
+  title: Approval Notification
+  condition: refund_requested == true
+  action: 'teamchat_post to #approvals'
+  formula: post_text = 'Refund request for order {order_id} of {amount} pending.'
+  precedence: 1
+  source_citation: request_text
+  is_default: false
+  decision_reason: 'Explicit request to post every refund in #approvals.'
 decisions:
-- topic: Approval Workflow
-  choice: Mandatory human approval for all refunds
-  is_default: true
-  decision_reason: No numeric auto-approval limit was provided in the policy or transcript;
-    failing closed for security.
-  source_citation: default
+- topic: approval_channel
+  choice: approvals
+  is_default: false
+  decision_reason: 'User requested posting to #approvals, which maps to the ''approvals''
+    channel.'
+  source_citation: request_text
 guardrails:
   test_mode_only: true
   use_virtual_now_for_dates: true
@@ -395,5 +406,5 @@ guardrails:
   idempotency_required: true
   source_citation: default
   is_default: true
-  decision_reason: Defaulting to zero-limit approval because no specific threshold
-    was provided.
+  decision_reason: No explicit auto-approval limit provided; failing closed to ensure
+    safety.
